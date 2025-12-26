@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محاكاة ضغط الغاز - تصميم أيمن الحربي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: white;
+            overflow-x: hidden;
+        }
+        canvas {
+            background: linear-gradient(to bottom, #1e293b, #0f172a);
+            border-radius: 8px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            cursor: crosshair;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 10px #38bdf8;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Header -->
+    <header class="text-center mb-6">
+        <h1 class="text-3xl md:text-4xl font-bold text-sky-400 mb-2">محاكاة ضغط الغاز</h1>
+        <p class="text-slate-400 text-sm md:text-base">تفاعل مع المكبس والحرارة لملاحظة تغير الضغط والحجم</p>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full max-w-6xl">
+        
+        <!-- Controls Panel -->
+        <div class="glass-panel p-6 flex flex-col justify-center gap-6 order-2 lg:order-1">
+            <div class="text-center">
+                <h2 class="text-xl font-bold mb-4 text-sky-200">لوحة التحكم</h2>
+            </div>
+
+            <!-- Piston Control -->
+            <div>
+                <label class="block text-sm font-medium text-slate-300 mb-2">موضع المكبس (الحجم)</label>
+                <input type="range" id="pistonControl" min="100" max="500" value="100" class="w-full">
+                <div class="flex justify-between text-xs text-slate-500 mt-1">
+                    <span>حجم صغير (ضغط عالي)</span>
+                    <span>حجم كبير (ضغط منخفض)</span>
+                </div>
+            </div>
+
+            <!-- Particle Count Control -->
+            <div>
+                <label class="block text-sm font-medium text-slate-300 mb-2">عدد الجزيئات</label>
+                <div class="flex gap-2">
+                    <button onclick="updateParticles(-50)" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-white transition">-</button>
+                    <span id="particleCountDisplay" class="flex-1 flex items-center justify-center bg-slate-800 rounded font-mono">100</span>
+                    <button onclick="updateParticles(50)" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-white transition">+</button>
+                </div>
+            </div>
+
+             <!-- Heat Control (Buttons) -->
+             <div>
+                <label class="block text-sm font-medium text-slate-300 mb-2">التحكم بالحرارة (درجة كلفن)</label>
+                <div class="flex gap-2 items-center">
+                    <button onclick="updateTemperature(-50)" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-white transition flex-1 shadow-lg shadow-blue-900/50">تبريد ❄️</button>
+                    <div id="tempDisplay" class="w-20 flex items-center justify-center bg-slate-800 rounded font-mono text-orange-300 font-bold h-10">300K</div>
+                    <button onclick="updateTemperature(50)" class="px-4 py-2 bg-red-600 hover:bg-red-500 rounded text-white transition flex-1 shadow-lg shadow-red-900/50">تسخين 🔥</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Simulation Area -->
+        <div class="col-span-1 lg:col-span-2 order-1 lg:order-2 relative">
+            <canvas id="simCanvas" class="w-full h-[400px] md:h-[500px] border border-slate-700"></canvas>
+            
+            <!-- Pressure Overlay -->
+            <div class="absolute top-4 right-4 glass-panel px-4 py-2 flex flex-col items-center">
+                <span class="text-xs text-slate-400">الضغط الحالي</span>
+                <span id="pressureValue" class="text-2xl font-bold text-red-400 font-mono">0.00</span>
+                <span class="text-xs text-slate-500">KPa</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data & Stats -->
+    <div class="w-full max-w-6xl mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="glass-panel p-4 text-center">
+            <div class="text-slate-400 text-sm">الحجم (V)</div>
+            <div id="volumeValue" class="text-xl font-bold text-sky-400">100%</div>
+        </div>
+        <div class="glass-panel p-4 text-center">
+            <div class="text-slate-400 text-sm">الاصطدامات</div>
+            <div id="collisionRate" class="text-xl font-bold text-yellow-400">0</div>
+        </div>
+        <div class="glass-panel p-4 text-center md:col-span-2 bg-slate-800/50">
+            <div class="text-slate-400 text-xs mb-1">المعادلة (تقريبية)</div>
+            <div class="font-mono text-lg text-green-400">P × V = n × T</div>
+        </div>
+    </div>
+
+    <!-- Educational Guide Section -->
+    <div class="w-full max-w-6xl mt-8 mb-12 glass-panel p-6 md:p-8">
+        <h3 class="text-2xl font-bold text-sky-400 mb-6 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            دليل الطالب للفهم
+        </h3>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="space-y-3">
+                <h4 class="text-lg font-bold text-white border-b border-slate-700 pb-2">1. قانون بويل (الضغط والحجم)</h4>
+                <p class="text-slate-300 leading-relaxed text-sm md:text-base">
+                    علاقة عكسية: عند ضغط المكبس للأسفل (تقليل الحجم)، تزداد التصادمات ويرتفع الضغط.
+                </p>
+            </div>
+            <div class="space-y-3">
+                <h4 class="text-lg font-bold text-white border-b border-slate-700 pb-2">2. الحرارة والحركة</h4>
+                <p class="text-slate-300 leading-relaxed text-sm md:text-base">
+                    عند الضغط على "تسخين"، تزداد سرعة الجزيئات وتتحول للون الأحمر، مما يرفع الضغط. عند "التبريد"، تبطأ وتتحول للأزرق.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer Credit -->
+    <footer class="w-full text-center py-4 mb-4">
+        <p class="text-slate-500 text-sm font-semibold">تصميم : <span class="text-sky-400">أيمن الحربي</span></p>
+    </footer>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const pistonInput = document.getElementById('pistonControl');
+        const tempDisplay = document.getElementById('tempDisplay');
+        const pressureDisplay = document.getElementById('pressureValue');
+        const volumeDisplay = document.getElementById('volumeValue');
+        const collisionDisplay = document.getElementById('collisionRate');
+        const particleCountDisplay = document.getElementById('particleCountDisplay');
+
+        // Physics State
+        let particles = [];
+        let numParticles = 100;
+        let temperature = 300; // Kelvin start
+        let pistonHeight = 0; // Relative to canvas top
+        let containerBottom = 0;
+        let containerWidth = 0;
+        let wallThickness = 10;
+        
+        // Simulation Constants
+        let BASE_SPEED = 2; 
+        const PARTICLE_RADIUS = 4;
+        
+        // Stats Calculation
+        let collisionCount = 0;
+        let lastTime = Date.now();
+        let pressure = 0;
+
+        // Resize Canvas Logic
+        function resize() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+            containerWidth = canvas.width - (wallThickness * 2);
+            containerBottom = canvas.height - wallThickness;
+            
+            updatePistonFromSlider();
+        }
+
+        function updateTemperature(change) {
+            temperature += change;
+            if (temperature < 50) temperature = 50;   // Min limit
+            if (temperature > 1000) temperature = 1000; // Max limit
+            tempDisplay.innerText = `${temperature}K`;
+            
+            // Update particle colors immediately
+            particles.forEach(p => p.updateColor());
+        }
+
+        class Particle {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.x = Math.random() * (containerWidth - PARTICLE_RADIUS * 2) + wallThickness + PARTICLE_RADIUS;
+                // Start somewhere below piston
+                let minY = pistonHeight + PARTICLE_RADIUS + 5;
+                let maxY = containerBottom - PARTICLE_RADIUS;
+                if(minY > maxY) minY = maxY - 10; // prevent glitch if piston is too low
+
+                this.y = Math.random() * (maxY - minY) + minY;
+                
+                const angle = Math.random() * Math.PI * 2;
+                this.vx = Math.cos(angle) * BASE_SPEED;
+                this.vy = Math.sin(angle) * BASE_SPEED;
+                
+                this.updateColor();
+            }
+
+            updateColor() {
+                // Map temp 50-1000 to Color (Blue -> Red)
+                const tPercent = (temperature - 50) / 950; // 0 to 1
+                const hue = 240 - (tPercent * 240); 
+                this.color = `hsl(${hue}, 80%, 60%)`;
+            }
+
+            update() {
+                // Apply speed multiplier based on temperature
+                let speedMult = (temperature / 300);
+                
+                this.x += this.vx * speedMult;
+                this.y += this.vy * speedMult;
+
+                // Wall Collisions (Left/Right)
+                if (this.x - PARTICLE_RADIUS < wallThickness) {
+                    this.x = wallThickness + PARTICLE_RADIUS;
+                    this.vx *= -1;
+                    collisionCount++;
+                } else if (this.x + PARTICLE_RADIUS > canvas.width - wallThickness) {
+                    this.x = canvas.width - wallThickness - PARTICLE_RADIUS;
+                    this.vx *= -1;
+                    collisionCount++;
+                }
+
+                // Floor Collision
+                if (this.y + PARTICLE_RADIUS > containerBottom) {
+                    this.y = containerBottom - PARTICLE_RADIUS;
+                    this.vy *= -1;
+                    collisionCount++;
+                }
+
+                // Piston Collision
+                if (this.y - PARTICLE_RADIUS < pistonHeight) {
+                    this.y = pistonHeight + PARTICLE_RADIUS;
+                    this.vy = Math.abs(this.vy); // Always bounce down
+                    collisionCount += 2; // Extra weight for piston hits
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, PARTICLE_RADIUS, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+            }
+        }
+
+        function initParticles() {
+            particles = [];
+            for(let i=0; i<numParticles; i++) {
+                particles.push(new Particle());
+            }
+            particleCountDisplay.innerText = numParticles;
+            updateTemperature(0); // Set initial color
+        }
+
+        function updateParticles(change) {
+            numParticles += change;
+            if (numParticles < 10) numParticles = 10;
+            if (numParticles > 500) numParticles = 500;
+            
+            while(particles.length < numParticles) particles.push(new Particle());
+            while(particles.length > numParticles) particles.pop();
+            
+            particles.forEach(p => p.updateColor());
+            particleCountDisplay.innerText = numParticles;
+        }
+
+        function updatePistonFromSlider() {
+            const rawVal = parseInt(pistonInput.value);
+            
+            // Map slider: 100(Top) to 500(Bottom)
+            const range = canvas.height * 0.7; // movable range
+            const startY = canvas.height * 0.1;
+            
+            const pct = (rawVal - 100) / 400;
+            pistonHeight = startY + (pct * range);
+            
+            // Push particles down if piston moves down fast
+            particles.forEach(p => {
+                if (p.y < pistonHeight + PARTICLE_RADIUS) {
+                    p.y = pistonHeight + PARTICLE_RADIUS + (Math.random() * 5);
+                    p.vy = Math.abs(p.vy); // Push down
+                }
+            });
+
+            // Calculate Volume Percentage
+            const totalH = containerBottom - startY;
+            const currentH = containerBottom - pistonHeight;
+            const volPct = Math.round((currentH / totalH) * 100);
+            volumeDisplay.innerText = `${volPct}%`;
+        }
+
+        function drawContainer() {
+            // Walls
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(0, 0, wallThickness, canvas.height); // Left
+            ctx.fillRect(canvas.width - wallThickness, 0, wallThickness, canvas.height); // Right
+            ctx.fillRect(0, canvas.height - wallThickness, canvas.width, wallThickness); // Bottom
+        }
+
+        function drawPiston() {
+            const pistonThickness = 20;
+            const rodWidth = 40;
+            
+            // Rod
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect((canvas.width / 2) - (rodWidth / 2), 0, rodWidth, pistonHeight);
+            
+            // Head
+            let grad = ctx.createLinearGradient(0, pistonHeight, 0, pistonHeight + pistonThickness);
+            grad.addColorStop(0, '#64748b');
+            grad.addColorStop(0.5, '#cbd5e1');
+            grad.addColorStop(1, '#64748b');
+            
+            ctx.fillStyle = grad;
+            ctx.fillRect(wallThickness, pistonHeight, canvas.width - (wallThickness*2), pistonThickness);
+            
+            // Bottom line
+            ctx.beginPath();
+            ctx.moveTo(wallThickness, pistonHeight + pistonThickness);
+            ctx.lineTo(canvas.width - wallThickness, pistonHeight + pistonThickness);
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawContainer();
+            drawPiston();
+            
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+
+            // Stats update logic
+            const currentTime = Date.now();
+            if (currentTime - lastTime > 100) {
+                collisionDisplay.innerText = collisionCount;
+                
+                const volHeight = containerBottom - pistonHeight;
+                const safeVol = Math.max(volHeight, 10); 
+                
+                let simulatedPressure = (numParticles * (temperature/300) * 1000) / safeVol;
+                pressure = (pressure * 0.9) + (simulatedPressure * 0.1);
+                
+                pressureDisplay.innerText = pressure.toFixed(2);
+                
+                collisionCount = 0;
+                lastTime = currentTime;
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Event Listeners
+        window.addEventListener('resize', resize);
+        pistonInput.addEventListener('input', updatePistonFromSlider);
+        
+        // Initial Startup
+        setTimeout(() => {
+            resize();
+            initParticles();
+            animate();
+        }, 100);
+
+    </script>
+</body>
+</html>
